@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS PrintRecord (
     TemplateName TEXT NOT NULL,
     CreatedAt TEXT NOT NULL,
     Copies INTEGER NOT NULL DEFAULT 1,
-    IsTest INTEGER NOT NULL DEFAULT 0
+    IsTest INTEGER NOT NULL DEFAULT 0,
+    NameLabelCode TEXT NOT NULL DEFAULT ''
 );
 ";
         using var cmd = conn.CreateCommand();
@@ -58,6 +59,48 @@ CREATE TABLE IF NOT EXISTS PrintRecord (
         using var idx = conn.CreateCommand();
         idx.CommandText = "CREATE INDEX IF NOT EXISTS IX_PrintRecord_Date ON PrintRecord(Date)";
         idx.ExecuteNonQuery();
+
+        EnsureNameLabelCodeColumn(conn);
+    }
+
+    private static void EnsureNameLabelCodeColumn(SqliteConnection conn)
+    {
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "ALTER TABLE PrintRecord ADD COLUMN NameLabelCode TEXT NOT NULL DEFAULT ''";
+            cmd.ExecuteNonQuery();
+        }
+        catch (SqliteException)
+        {
+            // 欄位已存在
+        }
+    }
+
+    /// <summary>將姓名貼編碼寫入最近一筆列印紀錄（連帶姓名貼於載具列印後補登）。</summary>
+    public static string? UpdateLatestRecordNameLabelCode(string nameLabelCode)
+    {
+        try
+        {
+            var path = GetDbPath();
+            using var conn = new SqliteConnection($"Data Source={path}");
+            conn.Open();
+            EnsureTable(conn);
+
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+UPDATE PrintRecord
+SET NameLabelCode = @nameLabelCode
+WHERE Id = (SELECT MAX(Id) FROM PrintRecord);
+";
+            cmd.Parameters.AddWithValue("@nameLabelCode", nameLabelCode ?? "");
+            cmd.ExecuteNonQuery();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
     }
 
     public static string? InsertRecord(
@@ -67,7 +110,8 @@ CREATE TABLE IF NOT EXISTS PrintRecord (
         string projectName,
         string machineName,
         int copies = 1,
-        bool isTest = false)
+        bool isTest = false,
+        string nameLabelCode = "")
     {
         try
         {
@@ -82,8 +126,8 @@ CREATE TABLE IF NOT EXISTS PrintRecord (
 
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-INSERT INTO PrintRecord (Date, Time, ProjectName, MachineName, Amount, TemplateName, CreatedAt, Copies, IsTest)
-VALUES (@date, @time, @projectName, @machineName, @amount, @templateName, @createdAt, @copies, @isTest);
+INSERT INTO PrintRecord (Date, Time, ProjectName, MachineName, Amount, TemplateName, CreatedAt, Copies, IsTest, NameLabelCode)
+VALUES (@date, @time, @projectName, @machineName, @amount, @templateName, @createdAt, @copies, @isTest, @nameLabelCode);
 ";
             cmd.Parameters.AddWithValue("@date", dateStr);
             cmd.Parameters.AddWithValue("@time", timeStr);
@@ -94,6 +138,7 @@ VALUES (@date, @time, @projectName, @machineName, @amount, @templateName, @creat
             cmd.Parameters.AddWithValue("@createdAt", DateTime.UtcNow.ToString("o"));
             cmd.Parameters.AddWithValue("@copies", copies);
             cmd.Parameters.AddWithValue("@isTest", isTest ? 1 : 0);
+            cmd.Parameters.AddWithValue("@nameLabelCode", nameLabelCode ?? "");
             cmd.ExecuteNonQuery();
             return null;
         }
@@ -126,13 +171,14 @@ VALUES (@date, @time, @projectName, @machineName, @amount, @templateName, @creat
             };
 
             var sql = $@"
-SELECT Id, Date, Time, ProjectName, MachineName, Amount, TemplateName, Copies, IsTest
+SELECT Id, Date, Time, ProjectName, MachineName, Amount, TemplateName, Copies, IsTest, NameLabelCode
 FROM PrintRecord
 WHERE {dateFilter}
 ORDER BY Date, Time, Id";
 
             using var conn = new SqliteConnection($"Data Source={path}");
             conn.Open();
+            EnsureTable(conn);
             using var cmd = conn.CreateCommand();
             cmd.CommandText = sql;
             cmd.Parameters.AddWithValue("@dateStr", dateStr);
@@ -155,6 +201,7 @@ ORDER BY Date, Time, Id";
             {
                 var copies = reader.IsDBNull(7) ? 1 : reader.GetInt32(7);
                 var isTest = !reader.IsDBNull(8) && reader.GetInt32(8) != 0;
+                var nameLabelCode = reader.FieldCount > 9 && !reader.IsDBNull(9) ? reader.GetString(9) : "";
                 totalPrintSheets += copies;
                 if (isTest)
                     totalTestSheets += copies;
@@ -169,7 +216,8 @@ ORDER BY Date, Time, Id";
                     Amount = reader.GetInt32(5),
                     TemplateName = reader.GetString(6),
                     Copies = copies,
-                    IsTest = isTest
+                    IsTest = isTest,
+                    NameLabelCode = nameLabelCode
                 });
             }
         }

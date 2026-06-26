@@ -31,4 +31,7 @@ public sealed class PrintRecordViewRow
 
     [JsonPropertyName("templateName")]
     public string TemplateName { get; set; } = "";
+
+    [JsonPropertyName("nameLabelCode")]
+    public string NameLabelCode { get; set; } = "";
 }

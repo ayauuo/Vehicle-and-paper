@@ -112,6 +112,11 @@ public partial class Form1
             var serial = NameLabelSerialStore.GetNextFormatted(AppEnvConfig.CarrierNameLabelSerialDigits);
             var prefix = (AppEnvConfig.CarrierNameLabelPrefix ?? string.Empty).Trim();
             PrintCompanionNameLabelToTsc(prefix, serial);
+
+            var nameLabelCode = string.IsNullOrEmpty(prefix) ? serial : $"{prefix} {serial}";
+            var dbErr = CarrierRecordStore.UpdateLatestRecordNameLabelCode(nameLabelCode);
+            if (dbErr != null)
+                System.Diagnostics.Debug.WriteLine($"姓名貼編碼寫入資料庫失敗：{dbErr}");
         }
         catch (Exception ex)
         {

@@ -1,3 +1,4 @@
+using System.Drawing.Printing;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -43,7 +44,15 @@ internal static class RawPrinterHelper
     public static void SendBytes(string printerName, byte[] data, string documentName = "TSPL")
     {
         if (!OpenPrinter(printerName, out var hPrinter, IntPtr.Zero))
-            throw new IOException("OpenPrinter 失敗：" + printerName + "（請確認「印表機與掃描器」名稱與 .env 的 TSC_WINDOWS_PRINTER_NAME 一致）。");
+        {
+            var installed = string.Join("、", PrinterSettings.InstalledPrinters.Cast<string>());
+            var hint = string.IsNullOrWhiteSpace(installed)
+                ? "（系統目前沒有任何印表機佇列，請先安裝 TSC 驅動）"
+                : "（系統已安裝：" + installed + "）";
+            throw new IOException(
+                "OpenPrinter 失敗：" + printerName +
+                "（請確認「印表機與掃描器」名稱與 .env 的 TSC_WINDOWS_PRINTER_NAME 一致）" + hint + "。");
+        }
 
         try
         {

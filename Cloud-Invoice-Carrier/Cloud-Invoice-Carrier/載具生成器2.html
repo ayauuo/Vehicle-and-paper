@@ -949,6 +949,7 @@
                 <th>收取金額</th>
                 <th>列印數量</th>
                 <th>備註</th>
+                <th>姓名貼編碼</th>
               </tr>
             </thead>
             <tbody id="dbViewBody"></tbody>
@@ -2275,7 +2276,7 @@
           dbTotalPrint.textContent = String(data.totalPrintSheets || 0);
           dbTotalTest.textContent = String(data.totalTestSheets || 0);
           if (rows.length === 0) {
-            dbBody.innerHTML = '<tr><td colspan="7" class="db-view__empty">此範圍無資料</td></tr>';
+            dbBody.innerHTML = '<tr><td colspan="8" class="db-view__empty">此範圍無資料</td></tr>';
             return;
           }
           dbBody.innerHTML = rows.map(function(r) {
@@ -2287,6 +2288,7 @@
               "<td>" + (r.amount || 0) + "</td>" +
               "<td>" + (r.copies || 0) + "</td>" +
               "<td>" + (r.templateName || "") + "</td>" +
+              "<td>" + (r.nameLabelCode || "") + "</td>" +
               "</tr>";
           }).join("");
         }).catch(function(err) {
@@ -2294,7 +2296,7 @@
           dbError.style.display = "block";
           dbTotalPrint.textContent = "0";
           dbTotalTest.textContent = "0";
-          dbBody.innerHTML = '<tr><td colspan="7" class="db-view__empty">讀取失敗</td></tr>';
+          dbBody.innerHTML = '<tr><td colspan="8" class="db-view__empty">讀取失敗</td></tr>';
         }).finally(function() {
           dbLoading.style.display = "none";
         });
