@@ -113,6 +113,9 @@ internal static class AppEnvConfig
     /// <summary>紙張感應模式：gap / blackmark / continuous。</summary>
     public static PaperSensorMode TscPaperSensorMode { get; private set; } = PaperSensorMode.Gap;
 
+    /// <summary>是否使用碳帶。null=不送指令（沿用印表機設定）；false=直接感熱(SET RIBBON OFF)；true=熱轉印(SET RIBBON ON)。</summary>
+    public static bool? TscRibbon { get; private set; } = null;
+
     /// <summary>黑標高度（毫米），僅 blackmark 模式使用。</summary>
     public static double TscBlackMarkMm { get; private set; } = 2;
 
@@ -130,6 +133,12 @@ internal static class AppEnvConfig
 
     /// <summary>是否顯示「列印內容／列印方式／雙面翻面補償」選項列（隱藏時使用 carrier-layout.json 預設）。</summary>
     public static bool CarrierShowDuplexFlipCompensation { get; private set; } = true;
+
+    /// <summary>是否啟用抽卡輪播模式（輸入載具後以 Cover Flow 抽選卡面，取代手動選版型）。</summary>
+    public static bool CarrierDrawModeEnabled { get; private set; } = false;
+
+    /// <summary>是否啟用待機頁廣告輪播（關閉時只顯示第一張靜態廣告圖，不自動切換）。</summary>
+    public static bool IdleCarouselEnabled { get; private set; } = true;
 
     /// <summary>載具條碼是否也印在背面。</summary>
     public static bool CarrierPrintBarcodeOnBack { get; private set; } = true;
@@ -303,6 +312,8 @@ internal static class AppEnvConfig
                 CarrierPrintBarcodeOnBack = printBack;
             if (ui.ShowDuplexFlipCompensation is bool showDuplex)
                 CarrierShowDuplexFlipCompensation = showDuplex;
+            if (ui.CarrierDrawModeEnabled is bool drawMode)
+                CarrierDrawModeEnabled = drawMode;
             if (ui.SavePrintImage is bool savePrint)
                 SavePrintImage = savePrint;
             if (!string.IsNullOrWhiteSpace(ui.BillAcceptorPort))
@@ -509,6 +520,28 @@ internal static class AppEnvConfig
                     || value.Equals("yes", StringComparison.OrdinalIgnoreCase)
                     || value.Equals("on", StringComparison.OrdinalIgnoreCase);
                 break;
+            case "TSC_RIBBON":
+            case "TSC_RIBBON_ENABLED":
+            case "TSC_USE_RIBBON":
+                if (value.Equals("off", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("0", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("false", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("no", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("none", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("direct", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("thermal", StringComparison.OrdinalIgnoreCase))
+                {
+                    TscRibbon = false;
+                }
+                else if (value.Equals("on", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("1", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("true", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("yes", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("transfer", StringComparison.OrdinalIgnoreCase))
+                {
+                    TscRibbon = true;
+                }
+                break;
             case "TSC_PAPER_SENSOR_MODE":
             case "TSC_MEDIA_TYPE":
             case "LABEL_SENSOR_MODE":
@@ -556,6 +589,19 @@ internal static class AppEnvConfig
                     || value.Equals("true", StringComparison.OrdinalIgnoreCase)
                     || value.Equals("yes", StringComparison.OrdinalIgnoreCase)
                     || value.Equals("on", StringComparison.OrdinalIgnoreCase);
+                break;
+            case "CARRIER_DRAW_MODE_ENABLED":
+            case "CARRIER_DRAW_MODE":
+                CarrierDrawModeEnabled =
+                    value.Equals("1", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("true", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("yes", StringComparison.OrdinalIgnoreCase)
+                    || value.Equals("on", StringComparison.OrdinalIgnoreCase);
+                break;
+            case "IDLE_CAROUSEL_ENABLED":
+            case "AD_CAROUSEL_ENABLED":
+            case "CARRIER_AD_CAROUSEL_ENABLED":
+                IdleCarouselEnabled = ParseBool(value);
                 break;
             case "CARRIER_PRINT_BARCODE_ON_BACK":
             case "CARRIER_INCLUDE_BARCODE_ON_BACK":
@@ -790,6 +836,9 @@ internal static class AppEnvConfig
 
         [JsonPropertyName("showDuplexFlipCompensation")]
         public bool? ShowDuplexFlipCompensation { get; set; }
+
+        [JsonPropertyName("carrierDrawModeEnabled")]
+        public bool? CarrierDrawModeEnabled { get; set; }
 
         [JsonPropertyName("savePrintImage")]
         public bool? SavePrintImage { get; set; }

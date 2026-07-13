@@ -626,9 +626,11 @@
         var marginMm = Math.min(widthMm, heightMm) * 0.02;
         var totalUsableHmm = Math.max(2, heightMm - marginMm * 2);
         var targetGridHmm = gridHMm > 0 ? Math.min(totalUsableHmm, gridHMm) : totalUsableHmm;
-        var gridTopMm = marginMm + Math.max(0, totalUsableHmm - targetGridHmm);
+        var gridTopMm = marginMm;
+        var scaledRowGapMm = rowGapMm * scale;
+        var effectiveRowGapMm = rows > 1 ? Math.max(2, scaledRowGapMm) : 0;
         var usableWmm = Math.max(2, widthMm - marginMm * 2 - colGapMm * (cols - 1));
-        var usableHmm = Math.max(2, targetGridHmm - rowGapMm * (rows - 1));
+        var usableHmm = Math.max(2, targetGridHmm - effectiveRowGapMm * (rows - 1));
         var cellWmm = usableWmm / cols;
         var cellHmm = usableHmm / rows;
 
@@ -640,7 +642,7 @@
         for (var r = 0; r < rows; r++) {
           for (var c = 0; c < cols; c++) {
             var cellXmm = marginMm + c * (cellWmm + colGapMm);
-            var cellYmm = gridTopMm + r * (cellHmm + rowGapMm);
+            var cellYmm = gridTopMm + r * (cellHmm + effectiveRowGapMm);
             ctx.strokeRect(cellXmm * pxPerMm, cellYmm * pxPerMm, cellWmm * pxPerMm, cellHmm * pxPerMm);
           }
         }
@@ -700,7 +702,7 @@
         for (var rr = 0; rr < rows; rr++) {
           for (var cc = 0; cc < cols; cc++) {
             var cellXmm2 = marginMm + cc * (cellWmm + colGapMm);
-            var cellYmm2 = gridTopMm + rr * (cellHmm + rowGapMm);
+            var cellYmm2 = gridTopMm + rr * (cellHmm + effectiveRowGapMm);
             var offsetMm = 0;
             if (colOffsetsDots && cc < colOffsetsDots.length) {
               offsetMm = (parseInt(colOffsetsDots[cc], 10) || 0) * dotsToMm;

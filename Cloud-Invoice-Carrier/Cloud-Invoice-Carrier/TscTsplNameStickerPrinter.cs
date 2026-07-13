@@ -125,6 +125,175 @@ internal static class TscTsplNameStickerPrinter
         RawPrinterHelper.SendBytes(windowsPrinterName, payload, "CompanionNameLabel");
     }
 
+    /// <summary>載具連帶兌換券：標題、多行說明、底部編號（各段獨立縮放）。</summary>
+    public static void PrintCompanionVoucher(
+        string title,
+        IReadOnlyList<string> bodyLines,
+        string serialLine,
+        string windowsPrinterName,
+        int dpi,
+        double widthMm,
+        double heightMm,
+        double gapMm,
+        double gridHeightMm,
+        double layoutScale,
+        string bitmapFontFamily,
+        bool rotate180,
+        int speed,
+        int density,
+        string codePage,
+        string charSet,
+        int bitmapThreshold,
+        int bitmapBoldPx,
+        bool debugSaveBitmap,
+        string debugBitmapPath,
+        bool cutAfterPrint,
+        AppEnvConfig.PaperSensorMode paperSensorMode,
+        double blackMarkMm,
+        int blackMarkPostFeedSteps,
+        int cutFeedBeforeCutSteps,
+        string? saveFileStamp = null,
+        string saveFilePrefix = "companion-voucher")
+    {
+        title = (title ?? string.Empty).Trim();
+        serialLine = (serialLine ?? string.Empty).Trim();
+        var body = (bodyLines ?? Array.Empty<string>())
+            .Select(line => (line ?? string.Empty).Trim())
+            .Where(line => line.Length > 0)
+            .ToList();
+
+        if (title.Length == 0 && body.Count == 0 && serialLine.Length == 0)
+            throw new ArgumentException("連帶兌換券列印內容不可為空白。");
+
+        var encoding = ResolveTsplEncoding(codePage, charSet);
+        var savePrintImage = !string.IsNullOrWhiteSpace(saveFileStamp);
+        var payload = BuildCompanionVoucherTsplPayload(
+            title,
+            body,
+            serialLine,
+            dpi,
+            widthMm,
+            heightMm,
+            gapMm,
+            gridHeightMm,
+            layoutScale,
+            bitmapFontFamily,
+            rotate180,
+            speed,
+            density,
+            codePage,
+            charSet,
+            bitmapThreshold,
+            bitmapBoldPx,
+            debugSaveBitmap,
+            debugBitmapPath,
+            cutAfterPrint,
+            paperSensorMode,
+            blackMarkMm,
+            blackMarkPostFeedSteps,
+            cutFeedBeforeCutSteps,
+            savePrintImage,
+            saveFileStamp,
+            saveFilePrefix,
+            encoding);
+
+        SaveTsplDebugIfEnabled("companion-voucher", payload, encoding);
+        RawPrinterHelper.SendBytes(windowsPrinterName, payload, "CompanionVoucher");
+    }
+
+    private static byte[] BuildCompanionVoucherTsplPayload(
+        string title,
+        IReadOnlyList<string> bodyLines,
+        string serialLine,
+        int dpi,
+        double widthMm,
+        double heightMm,
+        double gapMm,
+        double gridHeightMm,
+        double layoutScale,
+        string bitmapFontFamily,
+        bool rotate180,
+        int speed,
+        int density,
+        string codePage,
+        string charSet,
+        int bitmapThreshold,
+        int bitmapBoldPx,
+        bool debugSaveBitmap,
+        string debugBitmapPath,
+        bool cutAfterPrint,
+        AppEnvConfig.PaperSensorMode paperSensorMode,
+        double blackMarkMm,
+        int blackMarkPostFeedSteps,
+        int cutFeedBeforeCutSteps,
+        bool savePrintImage,
+        string? saveFileStamp,
+        string saveFilePrefix,
+        Encoding encoding)
+    {
+        var wDots = Math.Max(32, (int)Math.Round(widthMm / 25.4 * dpi, MidpointRounding.AwayFromZero));
+        var fontBudgetMm = gridHeightMm > 0 ? gridHeightMm : (heightMm > 0 ? heightMm : 40);
+        var fontBudgetDots = Math.Max(32, (int)Math.Round(fontBudgetMm / 25.4 * dpi, MidpointRounding.AwayFromZero));
+        using var rendered = RenderCompanionVoucherBitmap(title, bodyLines, serialLine, wDots, fontBudgetDots, dpi, layoutScale, bitmapFontFamily, rotate180);
+        using var bmp = CropCompanionBitmapToInk(rendered, dpi, bitmapThreshold);
+        var actualHeightMm = bmp.Height / (double)dpi * 25.4;
+
+        var ms = new MemoryStream(capacity: 65536);
+        void WriteCmd(string cmd)
+        {
+            var cmdBytes = encoding.GetBytes(cmd);
+            ms.Write(cmdBytes, 0, cmdBytes.Length);
+        }
+
+        WriteCmd(FormattableString.Invariant($"SIZE {widthMm:0.###} mm,{actualHeightMm:0.###} mm\r\n"));
+        switch (paperSensorMode)
+        {
+            case AppEnvConfig.PaperSensorMode.BlackMark:
+                WriteCmd(FormattableString.Invariant($"BLINE {Math.Max(0, blackMarkMm):0.###} mm,0 mm\r\n"));
+                break;
+            case AppEnvConfig.PaperSensorMode.Continuous:
+                WriteCmd("GAP 0 mm,0 mm\r\n");
+                break;
+            default:
+                WriteCmd(FormattableString.Invariant($"GAP {gapMm:0.###} mm,0 mm\r\n"));
+                break;
+        }
+        if (speed > 0)
+            WriteCmd(FormattableString.Invariant($"SPEED {speed}\r\n"));
+        if (density > 0)
+            WriteCmd(FormattableString.Invariant($"DENSITY {density}\r\n"));
+        if (!string.IsNullOrWhiteSpace(codePage))
+            WriteCmd($"CODEPAGE {codePage.Trim()}\r\n");
+        if (!string.IsNullOrWhiteSpace(charSet))
+            WriteCmd($"SET CHARSET {charSet.Trim()}\r\n");
+        WriteCmd("DIRECTION 1\r\n");
+        var refY = AppEnvConfig.ResolveCompanionReferenceYDots();
+        WriteCmd(refY == 0 ? "REFERENCE 0,0\r\n" : FormattableString.Invariant($"REFERENCE 0,{refY}\r\n"));
+        WriteRibbonSetup(WriteCmd);
+        WriteCutModeSetup(WriteCmd, cutAfterPrint);
+        WriteCmd("CLS\r\n");
+
+        var widthBytes = bmp.Width / 8;
+        if (debugSaveBitmap)
+            SaveBitmapForDebug(bmp, debugBitmapPath);
+        if (savePrintImage)
+            NameLabelPrintSave.SaveBitmap(saveFileStamp, bmp, saveFilePrefix);
+
+        var bitmapData = ToTscBitmapData(bmp, bitmapThreshold, bitmapBoldPx);
+        WriteCmd($"BITMAP 0,0,{widthBytes},{bmp.Height},0,");
+        ms.Write(bitmapData, 0, bitmapData.Length);
+        WriteCmd("\r\n");
+        AppendPrintFeedThenCut(
+            WriteCmd,
+            cutAfterPrint,
+            paperSensorMode,
+            blackMarkPostFeedSteps,
+            cutFeedBeforeCutSteps,
+            labelHeightMm: actualHeightMm,
+            companionContinuousFeed: paperSensorMode == AppEnvConfig.PaperSensorMode.Continuous);
+        return ms.ToArray();
+    }
+
     private static byte[] BuildCompanionTwoLineTsplPayload(
         string topLine,
         string bottomLine,
@@ -190,6 +359,7 @@ internal static class TscTsplNameStickerPrinter
         WriteCmd("DIRECTION 1\r\n");
         var refY = AppEnvConfig.ResolveCompanionReferenceYDots();
         WriteCmd(refY == 0 ? "REFERENCE 0,0\r\n" : FormattableString.Invariant($"REFERENCE 0,{refY}\r\n"));
+        WriteRibbonSetup(WriteCmd);
         WriteCutModeSetup(WriteCmd, cutAfterPrint);
         WriteCmd("CLS\r\n");
 
@@ -243,6 +413,15 @@ internal static class TscTsplNameStickerPrinter
         {
             // 除錯存檔失敗不可中斷列印。
         }
+    }
+
+    /// <summary>依設定送出碳帶模式：OFF=直接感熱（無碳帶紙）、ON=熱轉印；未設定則不送，沿用印表機自身設定。</summary>
+    private static void WriteRibbonSetup(Action<string> writeCmd)
+    {
+        if (AppEnvConfig.TscRibbon is not bool useRibbon)
+            return;
+
+        writeCmd(useRibbon ? "SET RIBBON ON\r\n" : "SET RIBBON OFF\r\n");
     }
 
     /// <summary>關閉印表機自動裁切，改由 PRINT → FEED → CUT 明確控制順序。</summary>
@@ -347,6 +526,125 @@ internal static class TscTsplNameStickerPrinter
         }
 
         return cropped;
+    }
+
+    private static Bitmap RenderCompanionVoucherBitmap(
+        string title,
+        IReadOnlyList<string> bodyLines,
+        string serialLine,
+        int widthDots,
+        int fontBudgetDots,
+        int dpi,
+        double layoutScale,
+        string preferredFontFamily,
+        bool rotate180)
+    {
+        var families = BuildFontFamilies(preferredFontFamily);
+        var referenceBudgetDots = Math.Max(32, (int)Math.Round(45.0 / 25.4 * dpi, MidpointRounding.AwayFromZero));
+        var budgetBoost = Math.Clamp(fontBudgetDots / (float)referenceBudgetDots, 0.85f, 1.75f);
+        var scale = (float)Math.Clamp(layoutScale * budgetBoost, 0.001, 2.0);
+        var padX = Math.Max(2, (int)Math.Round(0.6 / 25.4 * dpi * scale, MidpointRounding.AwayFromZero));
+        var padTop = Math.Max(2, (int)Math.Round(1.2 / 25.4 * dpi * scale, MidpointRounding.AwayFromZero));
+        var padBottom = Math.Max(2, (int)Math.Round(1.2 / 25.4 * dpi * scale, MidpointRounding.AwayFromZero));
+        var lineGapDots = Math.Max(2, (int)Math.Round(2.0 / 25.4 * dpi * scale, MidpointRounding.AwayFromZero));
+        var innerW = Math.Max(16f, widthDots - padX * 2f);
+
+        var hasTitle = title.Length > 0;
+        var hasSerial = serialLine.Length > 0;
+        var bodyCount = bodyLines.Count;
+        var lineCount = (hasTitle ? 1 : 0) + bodyCount + (hasSerial ? 1 : 0);
+        var gapCount = Math.Max(0, lineCount - 1);
+        var gapsTotal = gapCount * lineGapDots;
+
+        using var measureBmp = new Bitmap(4, 4);
+        using var measureG = Graphics.FromImage(measureBmp);
+        measureG.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+
+        var fittedLines = new List<(string Text, Font Font, SizeF Size, bool Wrapped)>();
+        var fontsToDispose = new List<Font>();
+
+        try
+        {
+            if (hasTitle)
+            {
+                var (font, size) = FitCompanionWrappedBlock(measureG, title, innerW, scale * 1.08f, families);
+                fontsToDispose.Add(font);
+                fittedLines.Add((title, font, size, true));
+            }
+
+            foreach (var bodyLine in bodyLines)
+            {
+                var (font, size) = FitCompanionWrappedBlock(measureG, bodyLine, innerW, scale, families);
+                fontsToDispose.Add(font);
+                fittedLines.Add((bodyLine, font, size, true));
+            }
+
+            if (hasSerial)
+            {
+                var serialMaxH = Math.Max(24f, innerW * 0.35f);
+                var (font, size) = FitCompanionLine(measureG, serialLine, innerW, serialMaxH, scale * 1.12f, families);
+                fontsToDispose.Add(font);
+                fittedLines.Add((serialLine, font, size, false));
+            }
+
+            var contentH = padTop + fittedLines.Sum(line => line.Size.Height) + gapsTotal + padBottom;
+            var heightDots = Math.Max(32, (int)Math.Ceiling(contentH));
+
+            using var realBmp = new Bitmap(widthDots, heightDots, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            realBmp.SetResolution(dpi, dpi);
+            using (var g = Graphics.FromImage(realBmp))
+            {
+                g.Clear(Color.White);
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+
+                using var brush = new SolidBrush(Color.Black);
+                using var singleLineFormat = new StringFormat
+                {
+                    Alignment = StringAlignment.Center,
+                    LineAlignment = StringAlignment.Near,
+                    Trimming = StringTrimming.None,
+                    FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip
+                };
+                using var wrappedFormat = new StringFormat
+                {
+                    Alignment = StringAlignment.Center,
+                    LineAlignment = StringAlignment.Near,
+                    Trimming = StringTrimming.None
+                };
+
+                var y = (float)padTop;
+                for (var i = 0; i < fittedLines.Count; i++)
+                {
+                    var line = fittedLines[i];
+                    var rect = new RectangleF(padX, y, innerW, line.Size.Height);
+                    var format = line.Wrapped ? wrappedFormat : singleLineFormat;
+                    g.DrawString(line.Text, line.Font, brush, rect, format);
+                    y += line.Size.Height;
+                    if (i < fittedLines.Count - 1)
+                        y += lineGapDots;
+                }
+            }
+
+            var alignedWidth = ((widthDots + 31) / 32) * 32;
+            var alignedBmp = new Bitmap(alignedWidth, heightDots, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            alignedBmp.SetResolution(dpi, dpi);
+            using (var gAligned = Graphics.FromImage(alignedBmp))
+            {
+                gAligned.Clear(Color.White);
+                gAligned.DrawImageUnscaled(realBmp, 0, 0);
+            }
+
+            if (rotate180)
+                alignedBmp.RotateFlip(RotateFlipType.Rotate180FlipNone);
+
+            return alignedBmp;
+        }
+        finally
+        {
+            foreach (var font in fontsToDispose)
+                font.Dispose();
+        }
     }
 
     private static Bitmap RenderCompanionTwoLineBitmap(
@@ -514,6 +812,73 @@ internal static class TscTsplNameStickerPrinter
         }
 
         return (scaled, scaledSize);
+    }
+
+    private static (Font Font, SizeF Size) FitCompanionWrappedBlock(
+        Graphics g,
+        string text,
+        float innerW,
+        float layoutScale,
+        string[] families)
+    {
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Near,
+            Trimming = StringTrimming.None
+        };
+
+        var widthLimit = innerW * 0.92f;
+        var measureHeight = Math.Max(256f, innerW * 4f);
+        var low = Math.Max(10f, 12f * layoutScale);
+        var high = Math.Max(low + 2f, Math.Min(innerW * 0.26f, 30f) * layoutScale);
+
+        Font? best = null;
+        SizeF bestSize = default;
+        for (var iter = 0; iter < 40 && high - low > 0.25f; iter++)
+        {
+            var mid = (low + high) * 0.5f;
+            using var candidate = CreateFont(families, mid);
+            if (candidate == null)
+            {
+                high = mid - 0.25f;
+                continue;
+            }
+
+            var size = MeasureCompanionWrappedBlock(g, text, candidate, widthLimit, measureHeight, format);
+            if (size.Width <= widthLimit * 1.02f)
+            {
+                best?.Dispose();
+                best = new Font(candidate.FontFamily, candidate.Size, candidate.Style, candidate.Unit);
+                bestSize = size;
+                low = mid;
+            }
+            else
+            {
+                high = mid - 0.25f;
+            }
+        }
+
+        best ??= CreateFont(families, low) ?? new Font("Microsoft JhengHei", low, FontStyle.Bold, GraphicsUnit.Pixel);
+        if (bestSize.IsEmpty)
+            bestSize = MeasureCompanionWrappedBlock(g, text, best, widthLimit, measureHeight, format);
+
+        return (best, bestSize);
+    }
+
+    private static SizeF MeasureCompanionWrappedBlock(
+        Graphics g,
+        string text,
+        Font font,
+        float widthLimit,
+        float measureHeight,
+        StringFormat format)
+    {
+        var size = g.MeasureString(text, font, new SizeF(widthLimit, measureHeight), format);
+        if (text.Any(ch => ch > 127))
+            size.Width = Math.Min(size.Width, widthLimit) * 1.02f;
+
+        return size;
     }
 
     private static SizeF MeasureCompanionLine(Graphics g, string line, Font font, float widthLimit, float heightLimit, StringFormat format)
@@ -718,15 +1083,20 @@ internal static class TscTsplNameStickerPrinter
         var scaledColumnGapMm = columnGapMm * scale;
         var scaledRowGapMm = rowGapMm * scale;
         var colGapDots = Math.Max(0, (int)Math.Round(scaledColumnGapMm / 25.4 * dpi, MidpointRounding.AwayFromZero));
-        var rowGapDots = Math.Max(0, (int)Math.Round(scaledRowGapMm / 25.4 * dpi, MidpointRounding.AwayFromZero));
+        var minRowGapDots = rowCount > 1
+            ? Math.Max(0, (int)Math.Round(2.0 / 25.4 * dpi, MidpointRounding.AwayFromZero))
+            : 0;
+        var rowGapDots = Math.Max(
+            minRowGapDots,
+            Math.Max(0, (int)Math.Round(scaledRowGapMm / 25.4 * dpi, MidpointRounding.AwayFromZero)));
         var marginDots = Math.Max(2, (int)Math.Round(Math.Min(wDots, hDots) * 0.02, MidpointRounding.AwayFromZero));
         var totalUsableH = Math.Max(16, hDots - marginDots * 2);
         var targetGridH = gridHeightMm > 0
             ? Math.Max(16, (int)Math.Round(gridHeightMm / 25.4 * dpi, MidpointRounding.AwayFromZero))
             : totalUsableH;
         var gridH = Math.Min(totalUsableH, targetGridH);
-        // 版面靠下：保留上方空白，將下方空白壓到最小。
-        var gridTop = marginDots + Math.Max(0, totalUsableH - gridH);
+        // 版面從上往下排列，各列依序占滿可用高度。
+        var gridTop = marginDots;
         var usableW = Math.Max(16, wDots - marginDots * 2 - colGapDots * (cols - 1));
         var usableH = Math.Max(16, gridH - rowGapDots * (rowCount - 1));
         var cellW = Math.Max(8, usableW / cols);
@@ -772,6 +1142,7 @@ internal static class TscTsplNameStickerPrinter
             WriteCmd($"SET CHARSET {charSet.Trim()}\r\n");
         WriteCmd("DIRECTION 1\r\n");
         WriteCmd("REFERENCE 0,0\r\n");
+        WriteRibbonSetup(WriteCmd);
         WriteCutModeSetup(WriteCmd, cutAfterPrint);
         WriteCmd("CLS\r\n");
 

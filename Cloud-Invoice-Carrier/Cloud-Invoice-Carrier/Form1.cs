@@ -260,7 +260,9 @@ namespace Cloud_Invoice_Carrier   // TODO: 這裡改成你專案的 namespace
             webView21.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new
             {
                 type = "setCarrierUiOptions",
-                showDuplexFlipCompensation = AppEnvConfig.CarrierShowDuplexFlipCompensation
+                showDuplexFlipCompensation = AppEnvConfig.CarrierShowDuplexFlipCompensation,
+                carrierDrawModeEnabled = AppEnvConfig.CarrierDrawModeEnabled,
+                idleCarouselEnabled = AppEnvConfig.IdleCarouselEnabled
             }));
 
             webView21.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new

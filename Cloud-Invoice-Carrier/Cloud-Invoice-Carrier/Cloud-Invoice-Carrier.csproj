@@ -148,6 +148,9 @@
     <Content Include="picture\ChoosePage\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="picture\DrawPage\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="..\picture\head\**\*" Link="picture\head\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('..\picture\head')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
@@ -164,6 +167,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="..\picture\ChoosePage\**\*" Link="picture\ChoosePage\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('..\picture\ChoosePage')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\picture\DrawPage\**\*" Link="picture\DrawPage\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('..\picture\DrawPage')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

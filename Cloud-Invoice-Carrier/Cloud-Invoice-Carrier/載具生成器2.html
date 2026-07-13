@@ -333,6 +333,21 @@
       pointer-events: none;
     }
 
+    /* 抽取模式：把選中版型的 head 圖顯示在列印頁中間磚牆空白區 */
+    .print-screen__head {
+      position: absolute;
+      left: 50%;
+      top: 15%;
+      transform: translateX(-50%) rotate(-90deg);
+      transform-origin: center center;
+      width: 60%;
+      height: 46%;
+      object-fit: contain;
+      display: none;
+      pointer-events: none;
+      z-index: 1;
+    }
+
     .choose-screen {
       position: fixed;
       inset: 0;
@@ -490,6 +505,123 @@
         width: min(98vw, 880px);
       }
 
+    }
+
+    .draw-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      display: none;
+      overflow: hidden;
+      background: #000;
+      box-sizing: border-box;
+    }
+
+    .draw-screen__layout {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      height: 100%;
+      padding: 5vh 4vw 4vh;
+      box-sizing: border-box;
+    }
+
+    .draw-screen__title {
+      flex-shrink: 0;
+      margin: 0 0 3vh;
+      color: #fff;
+      font-size: clamp(28px, 4.8vw, 44px);
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-align: center;
+      line-height: 1.25;
+    }
+
+    .draw-screen__banner-wrap {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .draw-screen__track {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      width: min(78vw, 420px);
+      height: 0;
+      will-change: transform;
+      backface-visibility: hidden;
+      transition: none;
+    }
+
+    .draw-screen__card {
+      position: absolute;
+      left: 50%;
+      transform-origin: center center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .draw-screen__banner-img {
+      width: min(72vw, 380px);
+      aspect-ratio: 1.58 / 1;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+      border: 2px solid #fff;
+      border-radius: 14px;
+      box-sizing: border-box;
+      background: #111;
+    }
+
+    .draw-screen__footer {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: row;
+      gap: clamp(16px, 4vw, 32px);
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      max-width: 720px;
+      padding-top: 3vh;
+    }
+
+    .draw-screen__action-btn {
+      flex: 1;
+      max-width: 280px;
+      min-height: 58px;
+      padding: 14px 24px;
+      border: none;
+      border-radius: 999px;
+      background: #fff;
+      color: #000;
+      font-size: clamp(18px, 2.8vw, 26px);
+      font-weight: 700;
+      letter-spacing: 1px;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .draw-screen__action-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
+
+    .draw-screen__action-btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .draw-screen__action-btn:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
     }
 
     .secret-hotspot {
@@ -768,7 +900,6 @@
   <div id="step0" class="idle-screen" aria-label="待機畫面">
     <div class="idle-carousel" id="idleCarousel">
       <div class="idle-carousel__slide is-active" style="background-image:url('picture/AdPage/1.png')"></div>
-      <div class="idle-carousel__slide" style="background-image:url('picture/AdPage/2.png')"></div>
     </div>
   </div>
 
@@ -789,6 +920,20 @@
 
   <div id="stepPrint" class="print-screen" style="display:none;" aria-label="列印中">
     <div class="print-screen__bg" style="background-image:url('picture/PrintPage/1.png')"></div>
+    <img id="printHeadImage" class="print-screen__head" alt="抽中卡面" />
+  </div>
+
+  <div id="stepDraw" class="draw-screen" style="display:none;" aria-label="抽卡輪播">
+    <div class="draw-screen__layout">
+      <h1 class="draw-screen__title">抽出喜歡的版型</h1>
+      <div id="drawBannerWrap" class="draw-screen__banner-wrap">
+        <div id="drawTrack" class="draw-screen__track"></div>
+      </div>
+      <div id="drawFooter" class="draw-screen__footer">
+        <button type="button" id="drawBackBtn" class="draw-screen__action-btn">回上一頁</button>
+        <button type="button" id="drawConfirmBtn" class="draw-screen__action-btn">確認抽取</button>
+      </div>
+    </div>
   </div>
 
   <div id="step2" class="choose-screen" style="display:none;" aria-label="選擇版型">
@@ -974,6 +1119,7 @@
     window.__SAVE_PRINT_IMAGE__ = true;
     window.__BILL_ACCEPTOR_ENABLED__ = true;
     window.__CARRIER_LAYOUT_CONFIG__ = null;
+    window.__CARRIER_DRAW_MODE_ENABLED__ = false;
 
     var templateSelectorsReady = false;
 
@@ -986,6 +1132,10 @@
     }
 
     function enterTemplateStepAfterGenerate() {
+      if (window.__CARRIER_DRAW_MODE_ENABLED__) {
+        enterDrawStepAfterGenerate();
+        return;
+      }
       showStep("template");
       selectedFrontTemplate = 1;
       selectedBackTemplate = 1;
@@ -996,9 +1146,164 @@
       syncTemplateUI();
       renderPreview(selectedFrontTemplate, selectedBackTemplate);
     }
+
+    var DRAW_CARD_STEP_PX = 108;
+    var DRAW_STEP_INTERVAL_MS = 280;
+    var drawCardImages = [];
+    var drawBannerImages = [];
+    var drawIsPaused = false;
+    var drawCurrentStepIndex = 0;
+    var drawBannerHeight = 600;
+    var drawStepTimer = null;
+    var drawResizeObserver = null;
+    var drawTrackBuilt = false;
+
+    function buildDrawCardImages() {
+      drawCardImages = Array.from({ length: TEMPLATE_COUNT }, function(_, i) {
+        return "picture/head/" + (i + 1) + ".jpg";
+      });
+      drawBannerImages = drawCardImages.concat(drawCardImages, drawCardImages);
+    }
+
+    function stopDrawScroll() {
+      if (drawStepTimer != null) {
+        clearInterval(drawStepTimer);
+        drawStepTimer = null;
+      }
+    }
+
+    function getDrawActiveIndex() {
+      return drawCardImages.length + drawCurrentStepIndex;
+    }
+
+    function getDrawTrackTranslateY() {
+      return drawBannerHeight / 2 - getDrawActiveIndex() * DRAW_CARD_STEP_PX;
+    }
+
+    function getDrawCardStyle(index) {
+      var distance = (index - getDrawActiveIndex()) * DRAW_CARD_STEP_PX;
+      var absDistance = Math.abs(distance);
+      var maxDist = DRAW_CARD_STEP_PX * 3.2;
+      var normDist = Math.min(1, absDistance / maxDist);
+      return {
+        scale: Math.max(0.42, 1 - normDist * 0.58),
+        brightness: Math.max(0.3, 1 - normDist * 0.7),
+        zIndex: Math.round(100 - normDist * 80)
+      };
+    }
+
+    function applyDrawTrackStyles() {
+      var track = document.getElementById("drawTrack");
+      if (!track) return;
+      track.style.transform = "translate3d(-50%, " + getDrawTrackTranslateY() + "px, 0)";
+      var cards = track.querySelectorAll(".draw-screen__card");
+      cards.forEach(function(card, index) {
+        var style = getDrawCardStyle(index);
+        card.style.top = (index * DRAW_CARD_STEP_PX) + "px";
+        card.style.transform = "translate(-50%, -50%) scale(" + style.scale + ")";
+        card.style.filter = "brightness(" + style.brightness + ")";
+        card.style.zIndex = String(style.zIndex);
+      });
+    }
+
+    function ensureDrawTrackBuilt() {
+      if (drawTrackBuilt) return;
+      drawTrackBuilt = true;
+      buildDrawCardImages();
+      var track = document.getElementById("drawTrack");
+      if (!track) return;
+      track.innerHTML = "";
+      drawBannerImages.forEach(function(src, i) {
+        var card = document.createElement("div");
+        card.className = "draw-screen__card";
+        var img = document.createElement("img");
+        img.className = "draw-screen__banner-img";
+        img.src = src;
+        img.alt = "卡面 " + ((i % drawCardImages.length) + 1);
+        img.draggable = false;
+        card.appendChild(img);
+        track.appendChild(card);
+      });
+    }
+
+    function updateDrawBannerHeight() {
+      var wrap = document.getElementById("drawBannerWrap");
+      if (wrap) drawBannerHeight = wrap.offsetHeight || 600;
+      applyDrawTrackStyles();
+    }
+
+    function setupDrawResizeObserver() {
+      var wrap = document.getElementById("drawBannerWrap");
+      if (!wrap || drawResizeObserver) return;
+      updateDrawBannerHeight();
+      if (typeof ResizeObserver === "function") {
+        drawResizeObserver = new ResizeObserver(updateDrawBannerHeight);
+        drawResizeObserver.observe(wrap);
+      }
+    }
+
+    function startDrawScroll() {
+      stopDrawScroll();
+      drawCurrentStepIndex = 0;
+      applyDrawTrackStyles();
+      drawStepTimer = setInterval(function() {
+        if (drawIsPaused) return;
+        drawCurrentStepIndex = (drawCurrentStepIndex + 1) % drawCardImages.length;
+        applyDrawTrackStyles();
+      }, DRAW_STEP_INTERVAL_MS);
+    }
+
+    function setDrawButtonsEnabled(enabled) {
+      var backBtn = document.getElementById("drawBackBtn");
+      var confirmBtn = document.getElementById("drawConfirmBtn");
+      if (backBtn) backBtn.disabled = !enabled;
+      if (confirmBtn) confirmBtn.disabled = !enabled;
+    }
+
+    function resetDrawVisualState() {
+      drawIsPaused = false;
+      drawCurrentStepIndex = 0;
+      stopDrawScroll();
+      setDrawButtonsEnabled(true);
+    }
+
+    function enterDrawStepAfterGenerate() {
+      ensureDrawTrackBuilt();
+      resetDrawVisualState();
+      showStep("draw");
+      updateDrawBannerHeight();
+      setupDrawResizeObserver();
+      startDrawScroll();
+    }
+
+    function finishDrawAndPrint(pinnedIndex) {
+      selectedFrontTemplate = pinnedIndex + 1;
+      selectedBackTemplate = selectedFrontTemplate;
+      activeLandscapeStorageKey = selectedFrontTemplate;
+      syncLandscapeUIFromKey(activeLandscapeStorageKey);
+      executeCarrierPrint();
+      enterPrintPage();
+    }
+
+    function onDrawConfirmClick() {
+      if (drawIsPaused) return;
+      drawIsPaused = true;
+      stopDrawScroll();
+      setDrawButtonsEnabled(false);
+      finishDrawAndPrint(drawCurrentStepIndex);
+    }
+
+    function onDrawBackClick() {
+      stopDrawScroll();
+      resetDrawVisualState();
+      showStep("input");
+      focusCarrierInput();
+    }
     var currentStep = "idle";
     var printPageReturnTimer = null;
     const PRINT_PAGE_DURATION_MS = 40000;
+    /** 最近一次合成完成的正面圖（含客戶條碼）dataURL，供列印頁顯示 */
+    var latestPrintFrontDataUrl = null;
     var paidAccumulated = 0;
     var billAcceptorEnabled = true;
     var kioskEnabled = true;
@@ -1011,6 +1316,7 @@
     var IDLE_CAROUSEL_INTERVAL_MS = 5000;
     var idleCarouselTimer = null;
     var idleCarouselIndex = 0;
+    var idleCarouselEnabled = true;
 
     function syncIdleCarouselSlide() {
       var slides = document.querySelectorAll("#step0 .idle-carousel__slide");
@@ -1025,6 +1331,7 @@
       if (!slides.length) return;
       idleCarouselIndex = 0;
       syncIdleCarouselSlide();
+      if (!idleCarouselEnabled) return;
       if (slides.length <= 1) return;
       idleCarouselTimer = setInterval(function() {
         idleCarouselIndex = (idleCarouselIndex + 1) % slides.length;
@@ -1072,7 +1379,12 @@
       document.getElementById("step0").style.display = step === "idle" ? "block" : "none";
       document.getElementById("step1").style.display = step === "input" ? "block" : "none";
       document.getElementById("stepPrint").style.display = step === "print" ? "block" : "none";
+      document.getElementById("stepDraw").style.display = step === "draw" ? "block" : "none";
       document.getElementById("step2").style.display = step === "template" ? "flex" : "none";
+
+      if (step !== "draw") {
+        resetDrawVisualState();
+      }
 
       var idleScreen = document.getElementById("step0");
       if (idleScreen) {
@@ -1126,8 +1438,41 @@
       }
     }
 
+    function setPrintFrontComposedImage(dataUrl) {
+      latestPrintFrontDataUrl = dataUrl;
+      if (!window.__CARRIER_DRAW_MODE_ENABLED__) return;
+      var headImg = document.getElementById("printHeadImage");
+      if (!headImg) return;
+      headImg.onerror = null;
+      // 先隱藏，等圖片載入完成（尺寸／旋轉／位置都已定位）後才顯示，避免載入過程跳動
+      headImg.style.display = "none";
+      headImg.onload = function() {
+        headImg.onload = null;
+        headImg.style.display = "block";
+      };
+      headImg.src = dataUrl;
+    }
+
+    function updatePrintHeadImage() {
+      var headImg = document.getElementById("printHeadImage");
+      if (!headImg) return;
+      // 只在有「已合成好、含客戶條碼」的正面圖時才顯示；合成完成前保持隱藏，
+      // 讓圖片一出現就是最終定位好的樣子（不再用純 head 圖過場）
+      if (window.__CARRIER_DRAW_MODE_ENABLED__ && latestPrintFrontDataUrl) {
+        headImg.onerror = null;
+        headImg.src = latestPrintFrontDataUrl;
+        headImg.style.display = "block";
+      } else {
+        headImg.onerror = null;
+        headImg.onload = null;
+        headImg.removeAttribute("src");
+        headImg.style.display = "none";
+      }
+    }
+
     function enterPrintPage() {
       clearPrintPageReturnTimer();
+      updatePrintHeadImage();
       showStep("print");
       printPageReturnTimer = setTimeout(function() {
         printPageReturnTimer = null;
@@ -1144,6 +1489,7 @@
       document.querySelector("#barcode").innerHTML = "";
       setPreviewCardSide(false);
       sessionIsTest = false;
+      resetDrawVisualState();
       showStep("idle");
     }
 
@@ -1179,6 +1525,14 @@
         if (d.type === "setCarrierUiOptions") {
           if (typeof d.showDuplexFlipCompensation === "boolean") {
             window.__SHOW_DUPLEX_FLIP_COMPENSATION__ = d.showDuplexFlipCompensation;
+          }
+          if (typeof d.carrierDrawModeEnabled === "boolean") {
+            window.__CARRIER_DRAW_MODE_ENABLED__ = d.carrierDrawModeEnabled;
+          }
+          if (typeof d.idleCarouselEnabled === "boolean") {
+            idleCarouselEnabled = d.idleCarouselEnabled;
+            window.__IDLE_CAROUSEL_ENABLED__ = idleCarouselEnabled;
+            if (currentStep === "idle") startIdleCarousel();
           }
           if (typeof syncDuplexFlipCompensationVisibility === "function") {
             syncDuplexFlipCompensationVisibility();
@@ -1701,6 +2055,9 @@
       const svg = document.querySelector("#barcode");
       if (!svg) return false;
 
+      // 新的一次列印：先清掉上一次的合成圖，避免列印頁短暫顯示舊圖
+      latestPrintFrontDataUrl = null;
+
       // 單面：picture/head（正面樣式）；雙面：正面 head、背面 picture/back
       const frontBackgroundUrl = getPrintFrontBackgroundUrlForTemplate(selectedFrontTemplate);
       const backBackgroundUrl = duplex ? getPrintBackBackgroundUrlForTemplate(selectedBackTemplate) : null;
@@ -1755,17 +2112,19 @@
           : null;
 
         const frontOutCanvas = composeOneSide(loadedFrontBg, loadedBarcode, "front", selectedFrontTemplate, barcodeEnabled);
+        const frontDataUrl = frontOutCanvas.toDataURL("image/png");
+        // 把合成好的正面圖（含客戶條碼）顯示在列印頁
+        setPrintFrontComposedImage(frontDataUrl);
 
         if (!duplex) {
           postCarrierImageToHost({
             type: "carrierImage",
             fileName: filename,
-            dataUrl: frontOutCanvas.toDataURL("image/png"),
+            dataUrl: frontDataUrl,
             duplex: false,
             companionNameLabel: true
           });
         } else {
-          const frontDataUrl = frontOutCanvas.toDataURL("image/png");
           const backOutCanvas = composeOneSide(loadedBackBg, loadedBarcode, "back", selectedBackTemplate, barcodeEnabled && !!window.__PRINT_CARRIER_ON_BACK__);
           const backDataUrl = backOutCanvas.toDataURL("image/png");
 
@@ -2031,7 +2390,7 @@
       focusCarrierInput();
     });
 
-    document.getElementById("btnPrint").addEventListener("click", function() {
+    function executeCarrierPrint() {
       const duplex = isDuplexPrintSelected();
       const what = document.querySelector('input[name="printWhat"]:checked')?.value || "carrier";
       var templateName = "載具樣式" + selectedFrontTemplate;
@@ -2052,8 +2411,15 @@
       } else {
         downloadWithBackground("carrier-with-background.png", duplex);
       }
+    }
+
+    document.getElementById("btnPrint").addEventListener("click", function() {
+      executeCarrierPrint();
       enterPrintPage();
     });
+
+    document.getElementById("drawBackBtn").addEventListener("click", onDrawBackClick);
+    document.getElementById("drawConfirmBtn").addEventListener("click", onDrawConfirmClick);
 
     initPreviewCardInteractions();
     postHostEvent({

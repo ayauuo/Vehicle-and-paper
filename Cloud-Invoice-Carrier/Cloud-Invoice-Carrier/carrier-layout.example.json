@@ -5,6 +5,7 @@
   "allowBackTemplateSelection": true,
   "printBarcodeOnBack": true,
   "showDuplexFlipCompensation": true,
+  "carrierDrawModeEnabled": false,
   "savePrintImage": true,
   "billAcceptorPort": "COM3",
   "defaultPrintDuplex": "simplex",
