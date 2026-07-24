@@ -96,8 +96,8 @@ public partial class Form1
         if (rangeType != "week" && rangeType != "month")
             rangeType = "day";
 
-        var (rows, totalPrintSheets, totalTestSheets) = CarrierRecordStore.GetPrintRecordsForView(parseDate, rangeType);
-        PostHostRpcResponse(id, true, new { rows, totalPrintSheets, totalTestSheets });
+        var (rows, totalPrintSheets, totalTestSheets, totalAmount, totalQuantity) = CarrierRecordStore.GetPrintRecordsForView(parseDate, rangeType);
+        PostHostRpcResponse(id, true, new { rows, totalPrintSheets, totalTestSheets, totalAmount, totalQuantity });
     }
 
     private void HandleShutdown(string id)
@@ -133,8 +133,15 @@ public partial class Form1
 
     private void HandleLogPayment(string id, JsonElement data)
     {
-        var amount = ReadInt(data, "amount", 100);
+        // 測試入場仍記一筆（金額 0）；正式收款金額改由列印紀錄 log_print_record 寫入，避免重複加總 100 元
+        var amount = ReadInt(data, "amount", 0);
         var isTest = ReadBool(data, "isTest");
+        if (!isTest && amount > 0)
+        {
+            PostHostRpcResponse(id, true, new { skipped = true, reason = "paid_amount_recorded_on_print" });
+            return;
+        }
+
         var err = CarrierRecordStore.InsertRecord(
             "收款",
             DateTime.Now,
@@ -212,6 +219,10 @@ public partial class Form1
 
     private void LogCarrierPayment(int amount, bool isTest = false)
     {
+        // 保留給明示呼叫；正式收款請走列印紀錄，勿與 log_print_record 同時寫入金額
+        if (!isTest && amount > 0)
+            return;
+
         CarrierRecordStore.InsertRecord(
             "收款",
             DateTime.Now,

@@ -513,7 +513,7 @@
       z-index: 0;
       display: none;
       overflow: hidden;
-      background: #000;
+      background: #000 url('picture/ChoosePage/1.png') center / cover no-repeat;
       box-sizing: border-box;
     }
 
@@ -521,10 +521,12 @@
       display: flex;
       flex-direction: column;
       align-items: center;
+      justify-content: center;
       width: 100%;
       height: 100%;
       padding: 5vh 4vw 4vh;
       box-sizing: border-box;
+      gap: 3vh;
     }
 
     .draw-screen__title {
@@ -539,9 +541,11 @@
     }
 
     .draw-screen__banner-wrap {
-      flex: 1;
+      flex: 0 0 auto;
       width: 100%;
-      min-height: 0;
+      height: 45vh;
+      max-height: 2000px;
+      min-height: 1350px;
       overflow: hidden;
       display: flex;
       align-items: center;
@@ -570,7 +574,7 @@
     }
 
     .draw-screen__banner-img {
-      width: min(72vw, 380px);
+      width: min(110vw, 700px);
       aspect-ratio: 1.58 / 1;
       object-fit: cover;
       display: block;
@@ -590,25 +594,27 @@
       align-items: center;
       width: 100%;
       max-width: 720px;
-      padding-top: 3vh;
+      padding-top: 0;
     }
 
     .draw-screen__action-btn {
-      flex: 1;
-      max-width: 280px;
-      min-height: 58px;
-      padding: 14px 24px;
+      flex: 0 0 auto;
+      padding: 0;
       border: none;
-      border-radius: 999px;
-      background: #fff;
-      color: #000;
-      font-size: clamp(18px, 2.8vw, 26px);
-      font-weight: 700;
-      letter-spacing: 1px;
+      background: transparent;
+      line-height: 0;
       cursor: pointer;
       touch-action: manipulation;
       user-select: none;
       transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .draw-screen__action-btn img {
+      display: block;
+      width: auto;
+      height: auto;
+      max-width: min(42vw, 300px);
+      pointer-events: none;
     }
 
     .draw-screen__action-btn:hover:not(:disabled) {
@@ -739,6 +745,53 @@
       margin-top: 12px;
       background: transparent;
       border: 1px solid #555;
+    }
+
+    .secret-speed {
+      margin-bottom: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      background: #1a1a1a;
+      border: 1px solid #333;
+    }
+
+    .secret-speed__label {
+      text-align: center;
+      font-size: 15px;
+      color: #ccc;
+      margin-bottom: 10px;
+    }
+
+    .secret-speed__controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .secret-speed__btn {
+      width: 44px;
+      height: 44px;
+      border: none;
+      border-radius: 8px;
+      background: #2b2b2b;
+      color: #fff;
+      font-size: 22px;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .secret-speed__btn:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    .secret-speed__value {
+      min-width: 36px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: bold;
+      color: #fff;
     }
 
     .menu-btn--danger { background: #c0392b; }
@@ -925,13 +978,16 @@
 
   <div id="stepDraw" class="draw-screen" style="display:none;" aria-label="抽卡輪播">
     <div class="draw-screen__layout">
-      <h1 class="draw-screen__title">抽出喜歡的版型</h1>
       <div id="drawBannerWrap" class="draw-screen__banner-wrap">
         <div id="drawTrack" class="draw-screen__track"></div>
       </div>
       <div id="drawFooter" class="draw-screen__footer">
-        <button type="button" id="drawBackBtn" class="draw-screen__action-btn">回上一頁</button>
-        <button type="button" id="drawConfirmBtn" class="draw-screen__action-btn">確認抽取</button>
+        <button type="button" id="drawBackBtn" class="draw-screen__action-btn" aria-label="回上一頁">
+          <img src="picture/ChoosePage/BackButton.png" alt="" />
+        </button>
+        <button type="button" id="drawConfirmBtn" class="draw-screen__action-btn" aria-label="確認抽取">
+          <img src="picture/ChoosePage/PrintButton.png" alt="" />
+        </button>
       </div>
     </div>
   </div>
@@ -1049,6 +1105,15 @@
     <div id="secretMenu" class="secret-menu" style="display:none;">
       <div class="secret-title">管理選單</div>
       <button type="button" class="menu-btn" id="secretWatchDb">觀看資料庫</button>
+      <button type="button" class="menu-btn" id="secretEnterTest">進入測試</button>
+      <div id="secretDrawSpeed" class="secret-speed" style="display:none;">
+        <div class="secret-speed__label">抽卡轉速</div>
+        <div class="secret-speed__controls">
+          <button type="button" class="secret-speed__btn" id="secretSpeedDown" aria-label="減速">−</button>
+          <span class="secret-speed__value" id="secretSpeedValue">5</span>
+          <button type="button" class="secret-speed__btn" id="secretSpeedUp" aria-label="加速">+</button>
+        </div>
+      </div>
       <button type="button" class="menu-btn" id="secretExitApp" style="display:none;">關閉程式</button>
       <button type="button" class="menu-btn menu-btn--danger" id="secretShutdown">關機</button>
       <button type="button" class="menu-btn menu-btn--ghost" id="secretMenuClose">關閉</button>
@@ -1070,6 +1135,14 @@
           <button type="button" class="range-btn" data-range="month">月報表</button>
         </div>
         <div class="db-view__totals">
+          <div class="total-row">
+            <span class="total-label">總共金額</span>
+            <span class="total-value" id="dbTotalAmount">0</span>
+          </div>
+          <div class="total-row">
+            <span class="total-label">總共數量</span>
+            <span class="total-value" id="dbTotalQuantity">0</span>
+          </div>
           <div class="total-row">
             <span class="total-label">列印總張數</span>
             <span class="total-value" id="dbTotalPrint">0</span>
@@ -1148,15 +1221,71 @@
     }
 
     var DRAW_CARD_STEP_PX = 108;
-    var DRAW_STEP_INTERVAL_MS = 280;
+    var DRAW_SCROLL_SPEED_MIN = 1;
+    var DRAW_SCROLL_SPEED_MAX = 10;
+    var DRAW_SCROLL_SPEED_DEFAULT = 5;
+    /** 抽卡轉速 1（最慢）～10（最快），預設 5 對應間隔 280ms */
+    var drawScrollSpeed = DRAW_SCROLL_SPEED_DEFAULT;
     var drawCardImages = [];
     var drawBannerImages = [];
     var drawIsPaused = false;
     var drawCurrentStepIndex = 0;
+    var drawConfirmHandled = false;
     var drawBannerHeight = 600;
     var drawStepTimer = null;
     var drawResizeObserver = null;
     var drawTrackBuilt = false;
+
+    function getDrawStepIntervalMs() {
+      return Math.round(1400 / drawScrollSpeed);
+    }
+
+    function clampDrawScrollSpeed(speed) {
+      var n = Math.round(Number(speed));
+      if (!isFinite(n)) return DRAW_SCROLL_SPEED_DEFAULT;
+      return Math.max(DRAW_SCROLL_SPEED_MIN, Math.min(DRAW_SCROLL_SPEED_MAX, n));
+    }
+
+    function loadDrawScrollSpeed() {
+      try {
+        var saved = localStorage.getItem("carrierDrawScrollSpeed");
+        if (saved != null) drawScrollSpeed = clampDrawScrollSpeed(saved);
+      } catch (e) {}
+    }
+
+    function saveDrawScrollSpeed() {
+      try {
+        localStorage.setItem("carrierDrawScrollSpeed", String(drawScrollSpeed));
+      } catch (e) {}
+    }
+
+    function updateDrawSpeedDisplay() {
+      var valueEl = document.getElementById("secretSpeedValue");
+      var downBtn = document.getElementById("secretSpeedDown");
+      var upBtn = document.getElementById("secretSpeedUp");
+      if (valueEl) valueEl.textContent = String(drawScrollSpeed);
+      if (downBtn) downBtn.disabled = drawScrollSpeed <= DRAW_SCROLL_SPEED_MIN;
+      if (upBtn) upBtn.disabled = drawScrollSpeed >= DRAW_SCROLL_SPEED_MAX;
+    }
+
+    function applyDrawScrollTimer() {
+      stopDrawScroll();
+      if (drawIsPaused || currentStep !== "draw") return;
+      drawStepTimer = setInterval(function() {
+        if (drawIsPaused) return;
+        drawCurrentStepIndex = (drawCurrentStepIndex + 1) % drawCardImages.length;
+        applyDrawTrackStyles();
+      }, getDrawStepIntervalMs());
+    }
+
+    function setDrawScrollSpeed(speed) {
+      drawScrollSpeed = clampDrawScrollSpeed(speed);
+      saveDrawScrollSpeed();
+      updateDrawSpeedDisplay();
+      if (drawStepTimer != null) applyDrawScrollTimer();
+    }
+
+    loadDrawScrollSpeed();
 
     function buildDrawCardImages() {
       drawCardImages = Array.from({ length: TEMPLATE_COUNT }, function(_, i) {
@@ -1246,11 +1375,7 @@
       stopDrawScroll();
       drawCurrentStepIndex = 0;
       applyDrawTrackStyles();
-      drawStepTimer = setInterval(function() {
-        if (drawIsPaused) return;
-        drawCurrentStepIndex = (drawCurrentStepIndex + 1) % drawCardImages.length;
-        applyDrawTrackStyles();
-      }, DRAW_STEP_INTERVAL_MS);
+      applyDrawScrollTimer();
     }
 
     function setDrawButtonsEnabled(enabled) {
@@ -1260,8 +1385,15 @@
       if (confirmBtn) confirmBtn.disabled = !enabled;
     }
 
+    function freezeDrawCarousel() {
+      if (drawIsPaused) return;
+      drawIsPaused = true;
+      stopDrawScroll();
+    }
+
     function resetDrawVisualState() {
       drawIsPaused = false;
+      drawConfirmHandled = false;
       drawCurrentStepIndex = 0;
       stopDrawScroll();
       setDrawButtonsEnabled(true);
@@ -1285,12 +1417,49 @@
       enterPrintPage();
     }
 
-    function onDrawConfirmClick() {
-      if (drawIsPaused) return;
-      drawIsPaused = true;
-      stopDrawScroll();
+    function resumeDrawCarouselAfterFailedConfirm() {
+      drawConfirmHandled = false;
+      drawIsPaused = false;
+      setDrawButtonsEnabled(true);
+      if (currentStep === "draw") applyDrawScrollTimer();
+    }
+
+    /** 凍結輪播索引並進入列印；同一次手勢完成，避免雙擊只停動畫卻不換頁 */
+    function commitDrawConfirm() {
+      if (currentStep !== "draw" || drawConfirmHandled) return false;
+      freezeDrawCarousel();
+      drawConfirmHandled = true;
       setDrawButtonsEnabled(false);
-      finishDrawAndPrint(drawCurrentStepIndex);
+      try {
+        finishDrawAndPrint(drawCurrentStepIndex);
+      } catch (err) {
+        resumeDrawCarouselAfterFailedConfirm();
+        console.error(err);
+        return false;
+      }
+      return true;
+    }
+
+    function onDrawConfirmPointerDown(e) {
+      if (e.button != null && e.button !== 0) return;
+      if (currentStep !== "draw" || drawConfirmHandled) return;
+      // 在 pointerdown 就完成確認：凍結當下索引並進列印，雙擊不會卡在「只停動畫」
+      commitDrawConfirm();
+      if (e.cancelable) e.preventDefault();
+    }
+
+    function onDrawConfirmClick(e) {
+      // 鍵盤（Enter／Space）或無 pointer 事件時仍可確認；已由 pointerdown 處理則忽略
+      if (currentStep !== "draw" || drawConfirmHandled) {
+        if (e && e.preventDefault) e.preventDefault();
+        return;
+      }
+      commitDrawConfirm();
+    }
+
+    function onDrawConfirmDblClick(e) {
+      e.preventDefault();
+      e.stopPropagation();
     }
 
     function onDrawBackClick() {
@@ -1399,7 +1568,7 @@
     function goToCarrierInput(asTest) {
       sessionIsTest = !!asTest;
       if (sessionIsTest) {
-        callHost("log_payment", { amount: 100, isTest: true }).catch(function() {});
+        callHost("log_payment", { amount: 0, isTest: true }).catch(function() {});
       }
       showStep("input");
     }
@@ -1528,6 +1697,9 @@
           }
           if (typeof d.carrierDrawModeEnabled === "boolean") {
             window.__CARRIER_DRAW_MODE_ENABLED__ = d.carrierDrawModeEnabled;
+            if (typeof syncSecretDrawSpeedVisibility === "function") {
+              syncSecretDrawSpeedVisibility();
+            }
           }
           if (typeof d.idleCarouselEnabled === "boolean") {
             idleCarouselEnabled = d.idleCarouselEnabled;
@@ -1552,8 +1724,8 @@
         }
         if (d.type === "setKioskConfig" && typeof d.kioskEnabled === "boolean") {
           kioskEnabled = d.kioskEnabled;
-          if (typeof syncSecretExitAppVisibility === "function") {
-            syncSecretExitAppVisibility();
+          if (typeof syncSecretMenuOptions === "function") {
+            syncSecretMenuOptions();
           }
         }
       });
@@ -2399,7 +2571,7 @@
       callHost("log_print_record", {
         templateName: templateName,
         carrierCode: normalize(inputEl.value),
-        amount: 100,
+        amount: sessionIsTest ? 0 : 100,
         copies: 1,
         isTest: sessionIsTest
       }).catch(function() {});
@@ -2419,7 +2591,9 @@
     });
 
     document.getElementById("drawBackBtn").addEventListener("click", onDrawBackClick);
+    document.getElementById("drawConfirmBtn").addEventListener("pointerdown", onDrawConfirmPointerDown);
     document.getElementById("drawConfirmBtn").addEventListener("click", onDrawConfirmClick);
+    document.getElementById("drawConfirmBtn").addEventListener("dblclick", onDrawConfirmDblClick);
 
     initPreviewCardInteractions();
     postHostEvent({
@@ -2469,6 +2643,19 @@
     function syncSecretExitAppVisibility() {
       var btn = document.getElementById("secretExitApp");
       if (btn) btn.style.display = kioskEnabled ? "none" : "block";
+    }
+
+    function syncSecretDrawSpeedVisibility() {
+      var panel = document.getElementById("secretDrawSpeed");
+      if (panel) {
+        panel.style.display = window.__CARRIER_DRAW_MODE_ENABLED__ ? "block" : "none";
+      }
+      updateDrawSpeedDisplay();
+    }
+
+    function syncSecretMenuOptions() {
+      syncSecretExitAppVisibility();
+      syncSecretDrawSpeedVisibility();
     }
 
     function initAdminSecretPanel() {
@@ -2549,7 +2736,7 @@
         if (secretInput === PASSWORD) {
           keypad.style.display = "none";
           menu.style.display = "block";
-          syncSecretExitAppVisibility();
+          syncSecretMenuOptions();
           secretInput = "";
           errorEl.style.display = "none";
           renderSecretInput();
@@ -2564,6 +2751,19 @@
       document.getElementById("secretWatchDb").addEventListener("click", function() {
         closeSecretMenu();
         openDbViewer();
+      });
+
+      document.getElementById("secretEnterTest").addEventListener("click", function() {
+        closeSecretMenu();
+        goToCarrierInput(true);
+      });
+
+      document.getElementById("secretSpeedDown").addEventListener("click", function() {
+        setDrawScrollSpeed(drawScrollSpeed - 1);
+      });
+
+      document.getElementById("secretSpeedUp").addEventListener("click", function() {
+        setDrawScrollSpeed(drawScrollSpeed + 1);
       });
 
       document.getElementById("secretExitApp").addEventListener("click", function() {
@@ -2610,6 +2810,8 @@
       var dbLoading = document.getElementById("dbViewLoading");
       var dbTotalPrint = document.getElementById("dbTotalPrint");
       var dbTotalTest = document.getElementById("dbTotalTest");
+      var dbTotalAmount = document.getElementById("dbTotalAmount");
+      var dbTotalQuantity = document.getElementById("dbTotalQuantity");
       var rangeType = "day";
 
       function formatDateLocal(d) {
@@ -2641,6 +2843,8 @@
           var rows = Array.isArray(data.rows) ? data.rows : [];
           dbTotalPrint.textContent = String(data.totalPrintSheets || 0);
           dbTotalTest.textContent = String(data.totalTestSheets || 0);
+          dbTotalAmount.textContent = String(data.totalAmount || 0);
+          dbTotalQuantity.textContent = String(data.totalQuantity || 0);
           if (rows.length === 0) {
             dbBody.innerHTML = '<tr><td colspan="8" class="db-view__empty">此範圍無資料</td></tr>';
             return;
@@ -2662,6 +2866,8 @@
           dbError.style.display = "block";
           dbTotalPrint.textContent = "0";
           dbTotalTest.textContent = "0";
+          dbTotalAmount.textContent = "0";
+          dbTotalQuantity.textContent = "0";
           dbBody.innerHTML = '<tr><td colspan="8" class="db-view__empty">讀取失敗</td></tr>';
         }).finally(function() {
           dbLoading.style.display = "none";

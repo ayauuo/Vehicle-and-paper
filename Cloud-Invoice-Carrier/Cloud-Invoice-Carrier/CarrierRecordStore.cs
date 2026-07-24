@@ -12,6 +12,7 @@ internal static class CarrierRecordStore
 {
     private const string ReportFolderName = "report";
     private const string DefaultDbFileName = "carrier_records.db";
+    private static int _duplicatePaymentCleanupDone;
 
     private static string GetDbPath()
     {
@@ -61,6 +62,7 @@ CREATE TABLE IF NOT EXISTS PrintRecord (
         idx.ExecuteNonQuery();
 
         EnsureNameLabelCodeColumn(conn);
+        CleanupDuplicatePaymentRowsOnce(conn);
     }
 
     private static void EnsureNameLabelCodeColumn(SqliteConnection conn)
@@ -74,6 +76,31 @@ CREATE TABLE IF NOT EXISTS PrintRecord (
         catch (SqliteException)
         {
             // 欄位已存在
+        }
+    }
+
+    /// <summary>
+    /// 舊版會在「投鈔」與「列印」各記一筆 100 元；刪除 copies=0 的「收款」列，保留實際列印紀錄。
+    /// </summary>
+    private static void CleanupDuplicatePaymentRowsOnce(SqliteConnection conn)
+    {
+        if (Interlocked.Exchange(ref _duplicatePaymentCleanupDone, 1) != 0)
+            return;
+
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+DELETE FROM PrintRecord
+WHERE TemplateName = '收款'
+  AND Copies = 0
+  AND Amount > 0;
+";
+            cmd.ExecuteNonQuery();
+        }
+        catch
+        {
+            Interlocked.Exchange(ref _duplicatePaymentCleanupDone, 0);
         }
     }
 
@@ -123,6 +150,8 @@ WHERE Id = (SELECT MAX(Id) FROM PrintRecord);
             var dateStr = whenLocal.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var timeStr = whenLocal.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
             copies = Math.Clamp(copies, 0, 99);
+            if (isTest)
+                amount = 0;
 
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
@@ -148,19 +177,21 @@ VALUES (@date, @time, @projectName, @machineName, @amount, @templateName, @creat
         }
     }
 
-    public static (List<PrintRecordViewRow> Rows, int TotalPrintSheets, int TotalTestSheets) GetPrintRecordsForView(
+    public static (List<PrintRecordViewRow> Rows, int TotalPrintSheets, int TotalTestSheets, int TotalAmount, int TotalQuantity) GetPrintRecordsForView(
         DateTime date,
         string rangeType)
     {
         var rows = new List<PrintRecordViewRow>();
         var totalPrintSheets = 0;
         var totalTestSheets = 0;
+        var totalAmount = 0;
+        var totalQuantity = 0;
 
         try
         {
             var path = GetDbPath();
             if (!File.Exists(path))
-                return (rows, 0, 0);
+                return (rows, 0, 0, 0, 0);
 
             var dateStr = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var dateFilter = rangeType switch
@@ -199,10 +230,13 @@ ORDER BY Date, Time, Id";
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
+                var amount = reader.IsDBNull(5) ? 0 : reader.GetInt32(5);
                 var copies = reader.IsDBNull(7) ? 1 : reader.GetInt32(7);
                 var isTest = !reader.IsDBNull(8) && reader.GetInt32(8) != 0;
                 var nameLabelCode = reader.FieldCount > 9 && !reader.IsDBNull(9) ? reader.GetString(9) : "";
                 totalPrintSheets += copies;
+                totalAmount += amount;
+                totalQuantity += copies;
                 if (isTest)
                     totalTestSheets += copies;
 
@@ -213,7 +247,7 @@ ORDER BY Date, Time, Id";
                     Time = reader.GetString(2),
                     ProjectName = reader.GetString(3),
                     MachineName = reader.GetString(4),
-                    Amount = reader.GetInt32(5),
+                    Amount = amount,
                     TemplateName = reader.GetString(6),
                     Copies = copies,
                     IsTest = isTest,
@@ -226,7 +260,7 @@ ORDER BY Date, Time, Id";
             // 回傳空
         }
 
-        return (rows, totalPrintSheets, totalTestSheets);
+        return (rows, totalPrintSheets, totalTestSheets, totalAmount, totalQuantity);
     }
 
     public static string GetDbPathForDisplay() => GetDbPath();

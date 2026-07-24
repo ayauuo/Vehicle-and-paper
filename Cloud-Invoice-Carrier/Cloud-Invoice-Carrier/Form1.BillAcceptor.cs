@@ -171,11 +171,11 @@ public partial class Form1
                         return num;
                     return int.MaxValue;
                 })
-                .FirstOrDefault() ?? "COM4";
+                .FirstOrDefault() ?? "COM3";
         }
         catch
         {
-            return "COM4";
+            return "COM3";
         }
     }
 
@@ -251,7 +251,7 @@ public partial class Form1
                     ["amount"] = amount
                 });
                 webView21.CoreWebView2.PostWebMessageAsString(message);
-                LogCarrierPayment(amount);
+                // 金額只在列印時記一筆（log_print_record），避免投鈔再記一次造成每筆多 100 元
             }
             catch (Exception ex)
             {

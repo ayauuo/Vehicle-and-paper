@@ -540,21 +540,23 @@ internal static class TscTsplNameStickerPrinter
         bool rotate180)
     {
         var families = BuildFontFamilies(preferredFontFamily);
-        var referenceBudgetDots = Math.Max(32, (int)Math.Round(45.0 / 25.4 * dpi, MidpointRounding.AwayFromZero));
-        var budgetBoost = Math.Clamp(fontBudgetDots / (float)referenceBudgetDots, 0.85f, 1.75f);
-        var scale = (float)Math.Clamp(layoutScale * budgetBoost, 0.001, 2.0);
-        var padX = Math.Max(2, (int)Math.Round(0.6 / 25.4 * dpi * scale, MidpointRounding.AwayFromZero));
-        var padTop = Math.Max(2, (int)Math.Round(1.2 / 25.4 * dpi * scale, MidpointRounding.AwayFromZero));
-        var padBottom = Math.Max(2, (int)Math.Round(1.2 / 25.4 * dpi * scale, MidpointRounding.AwayFromZero));
-        var lineGapDots = Math.Max(2, (int)Math.Round(2.0 / 25.4 * dpi * scale, MidpointRounding.AwayFromZero));
+        // 以較小基準預算避免字級被 GRID_HEIGHT 再放大，讓版面接近緊湊兌換券樣式。
+        var referenceBudgetDots = Math.Max(32, (int)Math.Round(32.0 / 25.4 * dpi, MidpointRounding.AwayFromZero));
+        var budgetBoost = Math.Clamp(fontBudgetDots / (float)referenceBudgetDots, 0.7f, 1.15f);
+        var scale = (float)Math.Clamp(layoutScale * budgetBoost, 0.001, 1.2);
+        // 窄紙（約 4cm）左右只留極小邊距，讓文字盡量撐滿紙寬。
+        var padX = Math.Max(1, (int)Math.Round(0.3 / 25.4 * dpi, MidpointRounding.AwayFromZero));
+        var padTop = Math.Max(1, (int)Math.Round(0.6 / 25.4 * dpi, MidpointRounding.AwayFromZero));
+        var padBottom = Math.Max(1, (int)Math.Round(0.6 / 25.4 * dpi, MidpointRounding.AwayFromZero));
+        var lineGapDots = Math.Max(1, (int)Math.Round(0.35 / 25.4 * dpi, MidpointRounding.AwayFromZero));
         var innerW = Math.Max(16f, widthDots - padX * 2f);
+        var bodyLineMaxH = Math.Max(12f, innerW * 0.085f);
+        // 標題略大於內文即可，避免在窄紙上顯得過大。
+        var titleMaxH = Math.Max(12f, Math.Min(bodyLineMaxH * 1.15f, innerW * 0.09f));
 
         var hasTitle = title.Length > 0;
         var hasSerial = serialLine.Length > 0;
         var bodyCount = bodyLines.Count;
-        var lineCount = (hasTitle ? 1 : 0) + bodyCount + (hasSerial ? 1 : 0);
-        var gapCount = Math.Max(0, lineCount - 1);
-        var gapsTotal = gapCount * lineGapDots;
 
         using var measureBmp = new Bitmap(4, 4);
         using var measureG = Graphics.FromImage(measureBmp);
@@ -567,27 +569,33 @@ internal static class TscTsplNameStickerPrinter
         {
             if (hasTitle)
             {
-                var (font, size) = FitCompanionWrappedBlock(measureG, title, innerW, scale * 1.08f, families);
+                var (font, size) = FitCompanionWrappedBlock(measureG, title, innerW, 0.75f, families, maxPx: titleMaxH);
                 fontsToDispose.Add(font);
                 fittedLines.Add((title, font, size, true));
             }
 
-            foreach (var bodyLine in bodyLines)
+            for (var i = 0; i < bodyCount; i++)
             {
-                var (font, size) = FitCompanionWrappedBlock(measureG, bodyLine, innerW, scale, families);
+                var bodyLine = bodyLines[i];
+                // 內文以單行塞滿可用寬度；過長才自動縮小。layoutScale=1 避免再被二次縮小造成左右空白。
+                var (font, size) = FitCompanionLine(measureG, bodyLine, innerW, bodyLineMaxH, 1f, families);
                 fontsToDispose.Add(font);
-                fittedLines.Add((bodyLine, font, size, true));
+                fittedLines.Add((bodyLine, font, size, false));
             }
 
             if (hasSerial)
             {
-                var serialMaxH = Math.Max(24f, innerW * 0.35f);
-                var (font, size) = FitCompanionLine(measureG, serialLine, innerW, serialMaxH, scale * 1.12f, families);
+                var serialMaxH = Math.Max(14f, Math.Min(innerW * 0.12f, bodyLineMaxH * 1.35f));
+                var (font, size) = FitCompanionLine(measureG, serialLine, innerW, serialMaxH, 1f, families);
                 fontsToDispose.Add(font);
                 fittedLines.Add((serialLine, font, size, false));
             }
 
-            var contentH = padTop + fittedLines.Sum(line => line.Size.Height) + gapsTotal + padBottom;
+            var gapsTotal = Math.Max(0, fittedLines.Count - 1) * lineGapDots;
+            var contentH = padTop
+                + fittedLines.Sum(line => line.Size.Height)
+                + gapsTotal
+                + padBottom;
             var heightDots = Math.Max(32, (int)Math.Ceiling(contentH));
 
             using var realBmp = new Bitmap(widthDots, heightDots, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -763,10 +771,10 @@ internal static class TscTsplNameStickerPrinter
             FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip
         };
 
-        var widthLimit = innerW * 0.88f;
+        var widthLimit = innerW * 0.98f;
         var heightLimit = maxH * 0.98f;
-        var low = 8f;
-        var high = Math.Max(12f, heightLimit);
+        var low = 7f;
+        var high = Math.Max(10f, heightLimit);
 
         Font? best = null;
         SizeF bestSize = default;
@@ -819,7 +827,8 @@ internal static class TscTsplNameStickerPrinter
         string text,
         float innerW,
         float layoutScale,
-        string[] families)
+        string[] families,
+        float maxPx = 22f)
     {
         using var format = new StringFormat
         {
@@ -828,10 +837,10 @@ internal static class TscTsplNameStickerPrinter
             Trimming = StringTrimming.None
         };
 
-        var widthLimit = innerW * 0.92f;
+        var widthLimit = innerW * 0.98f;
         var measureHeight = Math.Max(256f, innerW * 4f);
-        var low = Math.Max(10f, 12f * layoutScale);
-        var high = Math.Max(low + 2f, Math.Min(innerW * 0.26f, 30f) * layoutScale);
+        var low = Math.Max(7f, 8f * layoutScale);
+        var high = Math.Max(low + 1f, Math.Min(innerW * 0.16f, maxPx));
 
         Font? best = null;
         SizeF bestSize = default;
