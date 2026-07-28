@@ -984,7 +984,7 @@
   </div>
 
   <div id="step1" class="input-screen" style="display:none;" aria-label="輸入載具">
-    <div class="input-screen__bg" style="background-image:url('picture/InputPage/1.png')"></div>
+    <div id="inputScreenBg" class="input-screen__bg" style="background-image:url('picture/InputPage/1.png')"></div>
     <div class="input-screen__content">
       <input id="input" placeholder="/JNXJ3S0（或輸入 7 碼：JNXJ3S0）" autocomplete="off" spellcheck="false" inputmode="text" />
 
@@ -1392,10 +1392,18 @@
       }, 1000);
     }
 
+    function syncInputPageBackground() {
+      var el = document.getElementById("inputScreenBg");
+      if (!el) return;
+      var src = drawCountdownEnabled ? "picture/InputPage/10.png" : "picture/InputPage/1.png";
+      el.style.backgroundImage = "url('" + src + "')";
+    }
+
     function setDrawCountdownEnabled(enabled) {
       drawCountdownEnabled = !!enabled;
       saveDrawCountdownEnabled();
       updateDrawCountdownToggleLabel();
+      syncInputPageBackground();
       if (drawCountdownEnabled && currentStep === "draw" && !drawConfirmHandled) {
         startDrawCountdown();
       } else {
@@ -1405,6 +1413,7 @@
     }
 
     loadDrawCountdownEnabled();
+    syncInputPageBackground();
 
     function buildDrawCardImages() {
       drawCardImages = Array.from({ length: TEMPLATE_COUNT }, function(_, i) {
