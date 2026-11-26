@@ -339,14 +339,11 @@ namespace Cloud_Invoice_Carrier   // TODO: 這裡改成你專案的 namespace
                     try
                     {
                         PrintNameLabelToTsc(t, fontFamilyOverride: msg.fontFamily);
+                        ScheduleLabelPrinterFaultCheck();
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show(
-                            "送印至 TSC 時發生錯誤：\n" + ex.Message,
-                            "姓名貼列印失敗",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Error);
+                        ShowLabelPrinterFault(ex);
                     }
 
                     return;

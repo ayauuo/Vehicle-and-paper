@@ -1,3 +1,4 @@
+using System.Drawing.Drawing2D;
 using System.Text;
 using System.IO;
 
@@ -551,8 +552,10 @@ internal static class TscTsplNameStickerPrinter
         var lineGapDots = Math.Max(1, (int)Math.Round(0.35 / 25.4 * dpi, MidpointRounding.AwayFromZero));
         var innerW = Math.Max(16f, widthDots - padX * 2f);
         var bodyLineMaxH = Math.Max(12f, innerW * 0.085f);
-        // 標題略大於內文即可，避免在窄紙上顯得過大。
-        var titleMaxH = Math.Max(12f, Math.Min(bodyLineMaxH * 1.15f, innerW * 0.09f));
+        // 兩行標題以較長那行決定字級。titleStroke 是白字外側的黑框厚度。
+        var titleMaxH = Math.Max(16f, Math.Min(innerW * 0.16f, bodyLineMaxH * 1.7f));
+        var titleStroke = Math.Max(2f, (float)Math.Round(0.28 / 25.4 * dpi, MidpointRounding.AwayFromZero));
+        var titleInnerW = Math.Max(16f, innerW - titleStroke * 2f);
 
         var hasTitle = title.Length > 0;
         var hasSerial = serialLine.Length > 0;
@@ -562,16 +565,20 @@ internal static class TscTsplNameStickerPrinter
         using var measureG = Graphics.FromImage(measureBmp);
         measureG.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
-        var fittedLines = new List<(string Text, Font Font, SizeF Size, bool Wrapped)>();
+        var fittedLines = new List<(string Text, Font Font, SizeF Size, bool Wrapped, float Stroke)>();
         var fontsToDispose = new List<Font>();
 
         try
         {
             if (hasTitle)
             {
-                var (font, size) = FitCompanionWrappedBlock(measureG, title, innerW, 0.75f, families, maxPx: titleMaxH);
+                var titleLines = title.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var longest = titleLines.OrderByDescending(static line => line.Length).First();
+                var (font, size) = FitCompanionLine(measureG, longest, titleInnerW, titleMaxH, 1f, families);
                 fontsToDispose.Add(font);
-                fittedLines.Add((title, font, size, true));
+                var lineSize = new SizeF(size.Width, size.Height + titleStroke * 2f);
+                foreach (var line in titleLines)
+                    fittedLines.Add((line, font, lineSize, false, titleStroke));
             }
 
             for (var i = 0; i < bodyCount; i++)
@@ -580,15 +587,22 @@ internal static class TscTsplNameStickerPrinter
                 // 內文以單行塞滿可用寬度；過長才自動縮小。layoutScale=1 避免再被二次縮小造成左右空白。
                 var (font, size) = FitCompanionLine(measureG, bodyLine, innerW, bodyLineMaxH, 1f, families);
                 fontsToDispose.Add(font);
-                fittedLines.Add((bodyLine, font, size, false));
+                fittedLines.Add((bodyLine, font, size, false, 0f));
             }
 
             if (hasSerial)
             {
-                var serialMaxH = Math.Max(14f, Math.Min(innerW * 0.12f, bodyLineMaxH * 1.35f));
-                var (font, size) = FitCompanionLine(measureG, serialLine, innerW, serialMaxH, 1f, families);
-                fontsToDispose.Add(font);
-                fittedLines.Add((serialLine, font, size, false));
+                var footerLines = serialLine.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                for (var i = 0; i < footerLines.Length; i++)
+                {
+                    var footerLine = footerLines[i];
+                    var maxH = i == 0
+                        ? Math.Max(14f, Math.Min(innerW * 0.12f, bodyLineMaxH * 1.35f))
+                        : bodyLineMaxH;
+                    var (font, size) = FitCompanionLine(measureG, footerLine, innerW, maxH, 1f, families);
+                    fontsToDispose.Add(font);
+                    fittedLines.Add((footerLine, font, size, false, 0f));
+                }
             }
 
             var gapsTotal = Math.Max(0, fittedLines.Count - 1) * lineGapDots;
@@ -625,9 +639,19 @@ internal static class TscTsplNameStickerPrinter
                 for (var i = 0; i < fittedLines.Count; i++)
                 {
                     var line = fittedLines[i];
-                    var rect = new RectangleF(padX, y, innerW, line.Size.Height);
                     var format = line.Wrapped ? wrappedFormat : singleLineFormat;
-                    g.DrawString(line.Text, line.Font, brush, rect, format);
+                    if (line.Stroke > 0f)
+                    {
+                        var textH = Math.Max(1f, line.Size.Height - line.Stroke * 2f);
+                        var rect = new RectangleF(padX, y + line.Stroke, innerW, textH);
+                        DrawCompanionOutlineString(g, line.Text, line.Font, rect, line.Stroke);
+                    }
+                    else
+                    {
+                        var rect = new RectangleF(padX, y, innerW, line.Size.Height);
+                        g.DrawString(line.Text, line.Font, brush, rect, format);
+                    }
+
                     y += line.Size.Height;
                     if (i < fittedLines.Count - 1)
                         y += lineGapDots;
@@ -653,6 +677,48 @@ internal static class TscTsplNameStickerPrinter
             foreach (var font in fontsToDispose)
                 font.Dispose();
         }
+    }
+
+    /// <summary>白字黑框：先沿字形外緣畫黑線，再把字形內部填白。</summary>
+    private static void DrawCompanionOutlineString(
+        Graphics g,
+        string text,
+        Font font,
+        RectangleF rect,
+        float stroke)
+    {
+        using var path = new GraphicsPath(FillMode.Alternate);
+        using var format = (StringFormat)StringFormat.GenericTypographic.Clone();
+        format.Alignment = StringAlignment.Near;
+        format.LineAlignment = StringAlignment.Near;
+        format.FormatFlags |= StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
+
+        path.AddString(text, font.FontFamily, (int)font.Style, font.Size, PointF.Empty, format);
+        if (path.PointCount == 0)
+            return;
+
+        var bounds = path.GetBounds();
+        var dx = rect.X + (rect.Width - bounds.Width) / 2f - bounds.X;
+        var dy = rect.Y + (rect.Height - bounds.Height) / 2f - bounds.Y;
+        using (var matrix = new Matrix())
+        {
+            matrix.Translate(dx, dy);
+            path.Transform(matrix);
+        }
+
+        var previousSmoothing = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        // 筆畫以輪廓線為中心，白底會蓋掉內側一半，所以筆寬用兩倍，外側才留得下 stroke。
+        using var pen = new Pen(Color.Black, Math.Max(1f, stroke * 2f))
+        {
+            LineJoin = LineJoin.Round,
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round
+        };
+        g.DrawPath(pen, path);
+        using var white = new SolidBrush(Color.White);
+        g.FillPath(white, path);
+        g.SmoothingMode = previousSmoothing;
     }
 
     private static Bitmap RenderCompanionTwoLineBitmap(

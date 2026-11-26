@@ -203,4 +203,4 @@
     <Copy SourceFiles="$(_AppEnvSource)" DestinationFiles="$(PublishDir).env" Condition="Exists('$(_AppEnvSource)')" />
   </Target>
 
-</Project> 
+</Project>   
