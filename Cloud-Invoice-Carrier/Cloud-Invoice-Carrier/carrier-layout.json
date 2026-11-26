@@ -9,7 +9,7 @@
   "showDuplexFlipCompensation": false,
   "carrierDrawModeEnabled": true,
   "savePrintImage": false,
-  "billAcceptorPort": "COM3",
+  "billAcceptorPort": "COM7",
 
   "defaultPrintDuplex": "duplex",
 

@@ -1263,7 +1263,6 @@
     var drawBannerHeight = 600;
     var drawStepTimer = null;
     var drawResizeObserver = null;
-    var drawTrackBuilt = false;
     var DRAW_COUNTDOWN_SECONDS = 10;
     var drawCountdownEnabled = false;
     var drawCountdownRemaining = DRAW_COUNTDOWN_SECONDS;
@@ -1415,11 +1414,54 @@
     loadDrawCountdownEnabled();
     syncInputPageBackground();
 
+    function shuffleInPlace(items) {
+      for (var i = items.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var tmp = items[i];
+        items[i] = items[j];
+        items[j] = tmp;
+      }
+      return items;
+    }
+
+    /** 從全部卡面隨機排出一輪順序；同一輪旋轉期間不再重排。 */
     function buildDrawCardImages() {
       drawCardImages = Array.from({ length: TEMPLATE_COUNT }, function(_, i) {
-        return "picture/head/" + (i + 1) + ".jpg";
+        return {
+          src: "picture/head/" + (i + 1) + ".jpg",
+          templateId: i + 1
+        };
       });
+      shuffleInPlace(drawCardImages);
       drawBannerImages = drawCardImages.concat(drawCardImages, drawCardImages);
+    }
+
+    function renderDrawTrack() {
+      var track = document.getElementById("drawTrack");
+      if (!track) return;
+      track.innerHTML = "";
+      drawBannerImages.forEach(function(item) {
+        var card = document.createElement("div");
+        card.className = "draw-screen__card";
+        var img = document.createElement("img");
+        img.className = "draw-screen__banner-img";
+        img.src = item.src;
+        img.alt = "卡面 " + item.templateId;
+        img.draggable = false;
+        card.appendChild(img);
+        track.appendChild(card);
+      });
+    }
+
+    function refreshDrawCarouselOrder() {
+      buildDrawCardImages();
+      renderDrawTrack();
+    }
+
+    function getDrawPinnedTemplateId(pinnedIndex) {
+      var card = drawCardImages[pinnedIndex];
+      if (card && card.templateId) return card.templateId;
+      return pinnedIndex + 1;
     }
 
     function stopDrawScroll() {
@@ -1460,26 +1502,6 @@
         card.style.transform = "translate(-50%, -50%) scale(" + style.scale + ")";
         card.style.filter = "brightness(" + style.brightness + ")";
         card.style.zIndex = String(style.zIndex);
-      });
-    }
-
-    function ensureDrawTrackBuilt() {
-      if (drawTrackBuilt) return;
-      drawTrackBuilt = true;
-      buildDrawCardImages();
-      var track = document.getElementById("drawTrack");
-      if (!track) return;
-      track.innerHTML = "";
-      drawBannerImages.forEach(function(src, i) {
-        var card = document.createElement("div");
-        card.className = "draw-screen__card";
-        var img = document.createElement("img");
-        img.className = "draw-screen__banner-img";
-        img.src = src;
-        img.alt = "卡面 " + ((i % drawCardImages.length) + 1);
-        img.draggable = false;
-        card.appendChild(img);
-        track.appendChild(card);
       });
     }
 
@@ -1530,8 +1552,8 @@
     }
 
     function enterDrawStepAfterGenerate() {
-      ensureDrawTrackBuilt();
       resetDrawVisualState();
+      refreshDrawCarouselOrder();
       showStep("draw");
       updateDrawBannerHeight();
       setupDrawResizeObserver();
@@ -1540,7 +1562,7 @@
     }
 
     function finishDrawAndPrint(pinnedIndex) {
-      selectedFrontTemplate = pinnedIndex + 1;
+      selectedFrontTemplate = getDrawPinnedTemplateId(pinnedIndex);
       selectedBackTemplate = selectedFrontTemplate;
       activeLandscapeStorageKey = selectedFrontTemplate;
       syncLandscapeUIFromKey(activeLandscapeStorageKey);
